@@ -204,7 +204,8 @@ function App() {
     setCopied(true)
   }
 
-  const yearTicks = Array.from({ length: 10 }, (_, index) => index * 10)
+  const yearTicks = Array.from({ length: TOTAL_YEARS / 10 + 1 }, (_, index) => index * 10)
+  const quarterTicks = [13, 26, 39, 52]
 
   return (
     <>
@@ -259,34 +260,49 @@ function App() {
       </div>
 
       <div className="grid-wrap">
-        <div className="year-labels">
-          {yearTicks.map((year) => (
+        <div className="age-labels">
+          {quarterTicks.map((week) => (
             <div
-              key={year}
-              className="year-tick"
-              style={{ left: `${(year / TOTAL_YEARS) * 100}%` }}
+              key={week}
+              className="age-tick show"
+              style={{ gridColumnStart: week }}
             >
-              {year}
+              {week}
             </div>
           ))}
         </div>
 
-        <div className="grid-container">
-          {weekStatuses.map((status, index) => (
-            <div
-              key={index}
-              ref={(node) => {
-                if (index === currentWeekIndex) {
-                  currentCellRef.current = node
-                }
-              }}
-              className={`week-cell ${status}`}
-              onMouseEnter={(event) => handleTooltipShow(index, event)}
-              onMouseMove={handleTooltipMove}
-              onMouseLeave={handleTooltipHide}
-            />
-          ))}
-        </div>
+        {/* <div className="grid-body"> */}
+          
+
+          <div className="grid-container">
+            <div className="year-labels">
+              {yearTicks.map((year) => (
+                <div
+                  key={year}
+                  className="year-tick"
+                  style={{ top: `${(year / TOTAL_YEARS) * 100}%` }}
+                >
+                  {year}
+                </div>
+              ))}
+            </div>
+            {weekStatuses.map((status, index) => (
+              <div
+                key={index}
+                ref={(node) => {
+                  if (index === currentWeekIndex) {
+                    currentCellRef.current = node
+                  }
+                }}
+                className={`week-cell ${status}`}
+                onMouseEnter={(event) => handleTooltipShow(index, event)}
+                onMouseMove={handleTooltipMove}
+                onMouseLeave={handleTooltipHide}
+              />
+            ))}
+          </div>
+        {/* </div> */}
       </div>
 
       <div className="legend">
