@@ -111,6 +111,24 @@
     border-color: var(--accent);
   }
 
+  .insight-select {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 8px 10px;
+    border: 1px solid var(--future-hover);
+    border-radius: 4px;
+    background: var(--card-bg);
+    color: var(--text);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .insight-select:focus {
+    border-color: var(--accent);
+  }
+
   .go-btn {
     font-family: 'DM Mono', monospace;
     font-size: 12px;
@@ -314,6 +332,18 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--muted);
+  }
+
+  .quote-status {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 0.45rem;
+  }
+
+  .quote-status-error {
+    color: var(--accent);
   }
 
   .share-row {

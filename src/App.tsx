@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 
 const TOTAL_YEARS = 90
 const TOTAL_WEEKS = TOTAL_YEARS * 52
@@ -7,6 +7,8 @@ type Quote = {
   text: string
   author: string
 }
+
+type InsightMode = 'quote' | 'advice'
 
 type TooltipPosition = {
   x: number
@@ -36,6 +38,7 @@ const quotes: Quote[] = [
 
 const msPerWeek = 1000 * 60 * 60 * 24 * 7
 const msPerYear = 1000 * 60 * 60 * 24 * 365.25
+const insightRequestTimeoutMs = 5000
 
 const toDateInputValue = (date: Date): string => {
   const year = date.getFullYear()
@@ -71,11 +74,77 @@ const createDefaultDOB = (): Date => {
 
 const pickRandomQuote = (): Quote => quotes[Math.floor(Math.random() * quotes.length)]
 
+const fetchWithTimeout = async (url: string): Promise<Response> => {
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), insightRequestTimeoutMs)
+
+  try {
+    return await fetch(url, {
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    })
+  } finally {
+    window.clearTimeout(timeoutId)
+  }
+}
+
+const fetchRandomQuoteInsight = async (): Promise<Quote> => {
+  const response = await fetchWithTimeout('https://dummyjson.com/quotes/random')
+
+  if (!response.ok) {
+    throw new Error('Quote API request failed')
+  }
+
+  const data = (await response.json()) as {
+    quote?: string
+    author?: string
+  }
+
+  if (!data.quote) {
+    throw new Error('Invalid quote payload')
+  }
+
+  return {
+    text: data.quote,
+    author: data.author ?? 'Unknown',
+  }
+}
+
+const fetchRandomAdviceInsight = async (): Promise<Quote> => {
+  const cacheBust = Date.now()
+  const response = await fetchWithTimeout(`https://api.adviceslip.com/advice?t=${cacheBust}`)
+
+  if (!response.ok) {
+    throw new Error('Advice API request failed')
+  }
+
+  const data = (await response.json()) as {
+    slip?: {
+      advice?: string
+    }
+  }
+
+  if (!data.slip?.advice) {
+    throw new Error('Invalid advice payload')
+  }
+
+  return {
+    text: data.slip.advice,
+    author: 'Advice Slip',
+  }
+}
+
 function App() {
   const defaultDob = useMemo(() => createDefaultDOB(), [])
   const [dobInput, setDobInput] = useState<string>(() => toDateInputValue(defaultDob))
   const [submittedDob, setSubmittedDob] = useState<Date>(() => defaultDob)
+  const [insightMode, setInsightMode] = useState<InsightMode>('quote')
   const [quote, setQuote] = useState<Quote>(() => pickRandomQuote())
+  const [isInsightLoading, setIsInsightLoading] = useState(false)
+  const [insightError, setInsightError] = useState<string | null>(null)
   const [tooltip, setTooltip] = useState<TooltipState>({
     visible: false,
     weekIndex: 0,
@@ -87,6 +156,7 @@ function App() {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const currentCellRef = useRef<HTMLDivElement | null>(null)
+  const insightRequestIdRef = useRef(0)
 
   const now = new Date()
   const weeksLived = Math.max(0, weeksDiff(submittedDob, now))
@@ -143,6 +213,54 @@ function App() {
     return () => window.clearTimeout(timeoutId)
   }, [copied])
 
+  const refreshInsight = useCallback(async (): Promise<void> => {
+    const requestId = insightRequestIdRef.current + 1
+    insightRequestIdRef.current = requestId
+
+    setIsInsightLoading(true)
+    setInsightError(null)
+
+    const primaryFetcher = insightMode === 'quote' ? fetchRandomQuoteInsight : fetchRandomAdviceInsight
+    const secondaryFetcher = insightMode === 'quote' ? fetchRandomAdviceInsight : fetchRandomQuoteInsight
+
+    try {
+      const primaryResult = await primaryFetcher()
+
+      if (requestId !== insightRequestIdRef.current) {
+        return
+      }
+
+      setQuote(primaryResult)
+      return
+    } catch {
+      try {
+        const secondaryResult = await secondaryFetcher()
+
+        if (requestId !== insightRequestIdRef.current) {
+          return
+        }
+
+        setQuote(secondaryResult)
+        return
+      } catch {
+        if (requestId !== insightRequestIdRef.current) {
+          return
+        }
+
+        setQuote(pickRandomQuote())
+        setInsightError('Could not fetch a live insight. Showing a local quote instead.')
+      }
+    } finally {
+      if (requestId === insightRequestIdRef.current) {
+        setIsInsightLoading(false)
+      }
+    }
+  }, [insightMode])
+
+  useEffect(() => {
+    void refreshInsight()
+  }, [refreshInsight])
+
   const handleVisualize = (): void => {
     const parsedDob = parseDateInput(dobInput)
 
@@ -154,7 +272,7 @@ function App() {
 
     setHasError(false)
     setSubmittedDob(parsedDob)
-    setQuote(pickRandomQuote())
+    void refreshInsight()
     setTooltip((previous) => ({
       ...previous,
       visible: false,
@@ -230,6 +348,18 @@ function App() {
             }
           }}
         />
+        <select
+          id="insight-mode"
+          className="insight-select"
+          value={insightMode}
+          onChange={(event) => {
+            setInsightMode(event.target.value as InsightMode)
+          }}
+          aria-label="Insight mode"
+        >
+          <option value="quote">Quotes</option>
+          <option value="advice">Advice</option>
+        </select>
         <button className="go-btn" onClick={handleVisualize}>Visualize →</button>
       </div>
 
@@ -314,6 +444,8 @@ function App() {
       <div className="quote-block">
         <div className="quote-text">“{quote.text}”</div>
         <div className="quote-author">— {quote.author}</div>
+        {isInsightLoading ? <div className="quote-status">Refreshing insight…</div> : null}
+        {insightError ? <div className="quote-status quote-status-error">{insightError}</div> : null}
       </div>
 
       <div className="share-row">
